@@ -15,6 +15,7 @@ export default function CartDrawer() {
     setIsCartOpen,
     updateQuantity,
     removeFromCart,
+    clearCart,
   } = useCart();
 
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -55,13 +56,25 @@ export default function CartDrawer() {
                 <ShoppingBag className="w-6 h-6 text-brand-dark" />
                 <h2 className="text-xl font-bold text-brand-dark">Giỏ hàng của bạn</h2>
               </div>
-              <button
-                onClick={() => setIsCartOpen(false)}
-                className="p-2 rounded-full text-brand-dark hover:bg-brand-accent-light transition-colors"
-                aria-label="Close cart"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {cartItems.length > 0 && (
+                  <button
+                    onClick={clearCart}
+                    className="p-2 rounded-full text-gray-500 hover:bg-red-50 hover:text-red-500 transition-colors"
+                    aria-label="Clear cart"
+                    title="Xóa toàn bộ giỏ hàng"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => setIsCartOpen(false)}
+                  className="p-2 rounded-full text-brand-dark hover:bg-brand-accent-light transition-colors"
+                  aria-label="Close cart"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Cart Items */}
@@ -187,6 +200,13 @@ export default function CartDrawer() {
                 </div>
 
                 <div className="pt-2">
+                  <Link
+                    href="/cart"
+                    onClick={() => setIsCartOpen(false)}
+                    className="mb-3 w-full border border-gray-200 hover:border-brand-dark text-brand-dark py-3 rounded-xl flex items-center justify-center font-bold transition-colors cursor-pointer"
+                  >
+                    Xem giỏ hàng
+                  </Link>
                   <Link
                     href="/checkout"
                     onClick={() => setIsCartOpen(false)}

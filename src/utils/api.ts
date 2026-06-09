@@ -1,3 +1,5 @@
+import { mockApiFetch } from "@/data/mockApi";
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5066/api";
 
 export async function apiFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
@@ -15,13 +17,19 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
     }
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      ...headers,
-      ...options?.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: {
+        ...headers,
+        ...options?.headers,
+      },
+    });
+  } catch (error) {
+    console.warn("Backend unavailable, using mock API fallback:", error);
+    return mockApiFetch<T>(endpoint, options);
+  }
 
   if (response.status === 401) {
     if (typeof window !== "undefined") {

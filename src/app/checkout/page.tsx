@@ -18,6 +18,7 @@ export default function CheckoutPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("COD");
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +64,7 @@ export default function CheckoutPage() {
           customerName,
           customerPhone,
           shippingAddress,
+          paymentMethod,
           items: orderItemsPayload,
         }),
       });
@@ -167,16 +169,34 @@ export default function CheckoutPage() {
                   <CreditCard className="w-5 h-5 mr-2 text-brand-accent" /> Phương thức thanh toán
                 </h3>
                 
-                <div className="border-2 border-brand-dark bg-brand-bg/20 p-4 rounded-2xl flex items-center cursor-pointer">
+                <div className={`border-2 p-4 rounded-2xl flex items-center cursor-pointer transition-colors ${
+                  paymentMethod === "COD" ? "border-brand-dark bg-brand-bg/20" : "border-gray-200 bg-white"
+                }`}>
                   <input
                     type="radio"
                     id="cod"
                     name="paymentMethod"
-                    defaultChecked
+                    checked={paymentMethod === "COD"}
+                    onChange={() => setPaymentMethod("COD")}
                     className="h-4 w-4 text-brand-dark focus:ring-brand-dark border-gray-300 cursor-pointer"
                   />
                   <label htmlFor="cod" className="ml-3 block font-semibold text-brand-dark cursor-pointer text-sm">
                     Thanh toán khi nhận hàng (COD)
+                  </label>
+                </div>
+                <div className={`border-2 p-4 rounded-2xl flex items-center cursor-pointer transition-colors ${
+                  paymentMethod === "BANK_TRANSFER" ? "border-brand-dark bg-brand-bg/20" : "border-gray-200 bg-white"
+                }`}>
+                  <input
+                    type="radio"
+                    id="bank-transfer"
+                    name="paymentMethod"
+                    checked={paymentMethod === "BANK_TRANSFER"}
+                    onChange={() => setPaymentMethod("BANK_TRANSFER")}
+                    className="h-4 w-4 text-brand-dark focus:ring-brand-dark border-gray-300 cursor-pointer"
+                  />
+                  <label htmlFor="bank-transfer" className="ml-3 block font-semibold text-brand-dark cursor-pointer text-sm">
+                    Chuyển khoản ngân hàng (mock)
                   </label>
                 </div>
               </div>
