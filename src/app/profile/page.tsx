@@ -16,11 +16,49 @@ import {
   Settings, 
   Lock, 
   AlertCircle,
-  Truck
+  Truck,
+  ShoppingBag
 } from "lucide-react";
 import { FadeIn, StaggerContainer, StaggerItem } from "@/components/animations/FadeIn";
 import Link from "next/link";
 import Image from "next/image";
+import { useCart } from "@/context/CartContext";
+
+const getMembershipDetails = (points: number = 0) => {
+  if (points < 100) {
+    return {
+      tierName: "Đồng",
+      badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
+      nextTier: "Bạc",
+      pointsToNext: 100 - points,
+      progress: (points / 100) * 100,
+    };
+  } else if (points < 500) {
+    return {
+      tierName: "Bạc",
+      badgeClass: "bg-slate-100 text-slate-700 border-slate-300",
+      nextTier: "Vàng",
+      pointsToNext: 500 - points,
+      progress: ((points - 100) / 400) * 100,
+    };
+  } else if (points < 1000) {
+    return {
+      tierName: "Vàng",
+      badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+      nextTier: "Bạch Kim",
+      pointsToNext: 1000 - points,
+      progress: ((points - 500) / 500) * 100,
+    };
+  } else {
+    return {
+      tierName: "Bạch Kim",
+      badgeClass: "bg-cyan-50 text-cyan-700 border-cyan-200",
+      nextTier: null,
+      pointsToNext: 0,
+      progress: 100,
+    };
+  }
+};
 
 interface OrderItem {
   id: string;
@@ -43,16 +81,35 @@ interface Order {
   totalAmount: number;
   orderDate: string;
   status: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
   orderItems: OrderItem[];
 }
 
 export default function ProfilePage() {
   const { user, logout, setUser, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { addToCart, setIsCartOpen } = useCart();
+
+  const handleReorder = (item: OrderItem) => {
+    if (!item.product) return;
+    addToCart(
+      {
+        id: item.productId,
+        name: item.product.name,
+        price: item.price,
+        image: item.product.imageUrl,
+      },
+      item.quantity,
+      item.color || "Default",
+      item.size || "M"
+    );
+    setIsCartOpen(true);
+  };
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
-  const [activeTab, setActiveTab] = useState<"orders" | "settings">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "settings" | "purchased">("orders");
 
   // Edit details form state
   const [username, setUsername] = useState("");
@@ -83,7 +140,30 @@ export default function ProfilePage() {
   const [dragActive, setDragActive] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasFetchedProfile = useRef(false);
 
+  // Fetch latest profile details from backend database to ensure sync
+  useEffect(() => {
+    if (authLoading || !user || hasFetchedProfile.current) return;
+
+    hasFetchedProfile.current = true;
+    apiFetch<User>("/users/profile")
+      .then((latestUser) => {
+        setUser(latestUser);
+        
+        // Sync with storage
+        if (localStorage.getItem("ely_user")) {
+          localStorage.setItem("ely_user", JSON.stringify(latestUser));
+        } else if (sessionStorage.getItem("ely_user")) {
+          sessionStorage.setItem("ely_user", JSON.stringify(latestUser));
+        }
+      })
+      .catch((err) => {
+        console.error("Error fetching latest profile details:", err);
+      });
+  }, [user, authLoading, setUser]);
+
+  // Sync inputs with user object when it changes
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
@@ -98,8 +178,14 @@ export default function ProfilePage() {
       setPrimaryPhone(user.primaryPhone || "");
       setSecondaryAddress(user.secondaryAddress || "");
       setSecondaryPhone(user.secondaryPhone || "");
-      setLoadingOrders(true);
     });
+  }, [user, authLoading, router]);
+
+  // Load user order history
+  useEffect(() => {
+    if (authLoading || !user) return;
+
+    setLoadingOrders(true);
     apiFetch<Order[]>("/orders/my-orders")
       .then((data) => {
         setOrders(data);
@@ -108,7 +194,7 @@ export default function ProfilePage() {
         console.error("Error loading profile orders:", err);
       })
       .finally(() => setLoadingOrders(false));
-  }, [user, authLoading, router]);
+  }, [user, authLoading]);
 
   const handleLogout = () => {
     logout();
@@ -122,7 +208,11 @@ export default function ProfilePage() {
       case "processing":
         return "bg-blue-50 text-blue-600 border-blue-100";
       case "shipped":
+        return "bg-cyan-50 text-cyan-600 border-cyan-100";
+      case "delivered":
         return "bg-emerald-50 text-emerald-600 border-emerald-100";
+      case "paymentreceived":
+        return "bg-violet-50 text-violet-600 border-violet-100";
       case "cancelled":
         return "bg-red-50 text-red-600 border-red-100";
       default:
@@ -134,7 +224,9 @@ export default function ProfilePage() {
     switch (status.trim().toLowerCase()) {
       case "pending": return "Chờ xử lý";
       case "processing": return "Đang xử lý";
-      case "shipped": return "Đã giao hàng";
+      case "shipped": return "Đang vận chuyển";
+      case "delivered": return "Đã giao hàng";
+      case "paymentreceived": return "Đã nhận tiền";
       case "cancelled": return "Đã hủy";
       default: return status;
     }
@@ -408,6 +500,37 @@ export default function ProfilePage() {
               <span className="mt-3 px-3 py-1 bg-brand-accent/15 text-brand-accent text-xs font-bold rounded-full uppercase">
                 {user.role}
               </span>
+
+              {/* Membership & Reward Points Card */}
+              {user.role === "Customer" && (() => {
+                const points = user.rewardPoints || 0;
+                const { tierName, badgeClass, nextTier, pointsToNext, progress } = getMembershipDetails(points);
+                return (
+                  <div className="w-full mt-6 bg-brand-bg/30 p-4 rounded-2xl border border-brand-accent/5 text-left space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-brand-text-secondary">Thành viên Ely</span>
+                      <span className={`px-2.5 py-0.5 border text-[10px] font-black rounded-full uppercase ${badgeClass}`}>
+                        Hạng {tierName}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-brand-text-secondary font-bold block uppercase">Điểm tích lũy</span>
+                      <span className="text-2xl font-black text-brand-dark">{points.toLocaleString()} <span className="text-xs font-bold text-brand-text-secondary">điểm</span></span>
+                    </div>
+                    {nextTier && (
+                      <div className="space-y-1.5 pt-1 border-t border-brand-accent/5">
+                        <div className="flex justify-between text-[10px] font-bold text-brand-dark">
+                          <span>Thăng hạng {nextTier}</span>
+                          <span className="text-brand-text-secondary">Cần thêm {pointsToNext} điểm</span>
+                        </div>
+                        <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-brand-accent rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Email Verification Banner */}
@@ -470,6 +593,16 @@ export default function ProfilePage() {
               <Package className="w-5 h-5" /> Lịch sử mua hàng
             </button>
             <button
+              onClick={() => setActiveTab("purchased")}
+              className={`flex items-center gap-2 pb-3 text-base font-extrabold transition-all border-b-2 px-1 cursor-pointer focus:outline-none ${
+                activeTab === "purchased"
+                  ? "border-brand-accent text-brand-dark"
+                  : "border-transparent text-brand-text-secondary hover:text-brand-dark"
+              }`}
+            >
+              <ShoppingBag className="w-5 h-5" /> Sản phẩm đã mua
+            </button>
+            <button
               onClick={() => setActiveTab("settings")}
               className={`flex items-center gap-2 pb-3 text-base font-extrabold transition-all border-b-2 px-1 cursor-pointer focus:outline-none ${
                 activeTab === "settings"
@@ -507,7 +640,15 @@ export default function ProfilePage() {
                       <div className="flex flex-wrap justify-between items-center gap-3 border-b border-gray-100 pb-4">
                         <div>
                           <span className="text-xs text-brand-text-secondary">Mã đơn hàng</span>
-                          <h4 className="text-sm font-bold text-brand-dark mt-0.5">{order.id}</h4>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <h4 className="text-sm font-bold text-brand-dark">{order.id}</h4>
+                            <Link 
+                              href={`/profile/orders/${order.id}`}
+                              className="text-xs font-bold text-brand-accent hover:underline flex items-center gap-0.5 cursor-pointer"
+                            >
+                              (Xem chi tiết)
+                            </Link>
+                          </div>
                         </div>
                         <div className="flex items-center gap-4">
                           <span className={`px-3.5 py-1 border text-xs font-bold rounded-full ${getStatusBadgeClass(order.status)}`}>
@@ -552,8 +693,18 @@ export default function ProfilePage() {
                                   {item.color && `Màu: ${item.color}`} {item.size && ` | Size: ${item.size}`} | SL: {item.quantity}
                                 </p>
                               </div>
-                              <div className="text-sm font-bold text-brand-dark text-right">
-                                {(item.price * item.quantity).toLocaleString("vi-VN")}₫
+                              <div className="flex items-center gap-3">
+                                <div className="text-sm font-bold text-brand-dark text-right">
+                                  {(item.price * item.quantity).toLocaleString("vi-VN")}₫
+                                </div>
+                                <button
+                                  onClick={() => handleReorder(item)}
+                                  className="px-3 py-1.5 bg-brand-bg hover:bg-brand-accent/15 text-brand-dark hover:text-brand-accent rounded-xl text-xs font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-1 border border-brand-accent/5"
+                                  title="Thêm lại vào giỏ hàng"
+                                >
+                                  <ShoppingBag className="w-3.5 h-3.5" />
+                                  <span>Đặt lại</span>
+                                </button>
                               </div>
                             </div>
                           );
@@ -569,6 +720,126 @@ export default function ProfilePage() {
                   ))}
                 </StaggerContainer>
               )}
+            </FadeIn>
+          ) : activeTab === "purchased" ? (
+            <FadeIn direction="up" delay={0.05} key="purchased-tab">
+              {(() => {
+                // Filter orders to extract products from paid/shipped/processing/delivered orders
+                const paidOrders = orders.filter(
+                  (o) =>
+                    o.paymentStatus === "Paid" ||
+                    o.status.trim().toLowerCase() === "paymentreceived" ||
+                    o.status.trim().toLowerCase() === "delivered" ||
+                    o.status.trim().toLowerCase() === "shipped" ||
+                    o.status.trim().toLowerCase() === "processing"
+                );
+
+                const purchasedProductsMap = new Map<
+                  string,
+                  {
+                    id: string;
+                    name: string;
+                    imageUrl: string;
+                    price: number;
+                    purchaseDate: string;
+                  }
+                >();
+
+                paidOrders.forEach((order) => {
+                  order.orderItems.forEach((item) => {
+                    if (item.product && !purchasedProductsMap.has(item.productId)) {
+                      purchasedProductsMap.set(item.productId, {
+                        id: item.productId,
+                        name: item.product.name,
+                        imageUrl: item.product.imageUrl,
+                        price: item.price,
+                        purchaseDate: order.orderDate
+                      });
+                    }
+                  });
+                });
+
+                const purchasedProducts = Array.from(purchasedProductsMap.values());
+
+                if (purchasedProducts.length === 0) {
+                  return (
+                    <div className="bg-white p-12 rounded-[32px] text-center border border-brand-accent/5 flex flex-col items-center">
+                      <ShoppingBag className="w-16 h-16 text-gray-300 mb-4" />
+                      <h3 className="text-lg font-bold text-brand-dark mb-2">Bạn chưa mua sản phẩm nào</h3>
+                      <p className="text-sm text-brand-text-secondary mb-8 max-w-sm mx-auto">
+                        Hãy chọn mua các sản phẩm chất lượng từ Ely để trải nghiệm ngay hôm nay!
+                      </p>
+                      <Link
+                        href="/products"
+                        className="bg-brand-dark hover:bg-brand-accent text-white px-8 py-3.5 rounded-full font-bold transition-all shadow-md active:scale-95 text-sm cursor-pointer"
+                      >
+                        Khám phá cửa hàng
+                      </Link>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+                    {purchasedProducts.map((prod) => {
+                      const itemImgSrc = prod.imageUrl
+                        ? prod.imageUrl.startsWith("http")
+                          ? prod.imageUrl
+                          : `${BACKEND_URL}${prod.imageUrl}`
+                        : null;
+                      return (
+                        <div
+                          key={prod.id}
+                          className="bg-white rounded-[24px] overflow-hidden border border-brand-accent/5 p-4 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow duration-300"
+                        >
+                          <div className="space-y-3">
+                            {itemImgSrc && (
+                              <div className="relative aspect-[3/4] w-full bg-gray-50 rounded-[16px] overflow-hidden group">
+                                <Image
+                                  src={itemImgSrc}
+                                  alt={prod.name}
+                                  fill
+                                  className="object-cover group-hover:scale-105 transition-transform duration-500"
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <span className="text-[10px] text-brand-accent font-bold uppercase block mb-1">
+                                Đã mua ngày{" "}
+                                {new Date(prod.purchaseDate).toLocaleDateString("vi-VN", {
+                                  day: "numeric",
+                                  month: "short"
+                                })}
+                              </span>
+                              <h4 className="font-extrabold text-brand-dark text-sm leading-snug line-clamp-2 min-h-[40px]">
+                                {prod.name}
+                              </h4>
+                              <p className="text-brand-accent font-black text-sm mt-1">
+                                {prod.price.toLocaleString("vi-VN")}₫
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 pt-3 border-t border-gray-100 grid grid-cols-2 gap-2">
+                            <Link
+                              href={`/products/${prod.id}`}
+                              className="text-center bg-brand-dark hover:bg-brand-accent text-white py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Mua lại
+                            </Link>
+                            <Link
+                              href={`/products/${prod.id}#reviews-section`}
+                              className="text-center border border-gray-200 hover:border-brand-dark text-brand-dark py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                            >
+                              Viết đánh giá
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </FadeIn>
           ) : (
             <FadeIn direction="up" delay={0.05} key="settings-tab" className="bg-white p-6 md:p-8 rounded-[32px] border border-brand-accent/5 shadow-sm">

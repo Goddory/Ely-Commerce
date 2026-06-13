@@ -15,6 +15,7 @@ export interface User {
   primaryPhone?: string | null;
   secondaryAddress?: string | null;
   secondaryPhone?: string | null;
+  rewardPoints?: number;
 }
 
 interface AuthContextType {

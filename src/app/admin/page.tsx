@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Loader2, Plus, Trash2, Edit, ChevronDown, TrendingUp, ShoppingBag, Users, Award, Cpu, Sparkles, BarChart2 } from "lucide-react";
+import { Loader2, Plus, Trash2, Edit, ChevronDown, TrendingUp, ShoppingBag, Users, Award, Cpu, Sparkles, BarChart2, Search, Download } from "lucide-react";
 import { apiFetch } from "@/utils/api";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import ProductModal from "@/components/admin/ProductModal";
 import CategoryModal from "@/components/admin/CategoryModal";
+import VoucherModal from "@/components/admin/VoucherModal";
 
 
 interface OrderItem {
@@ -64,6 +65,7 @@ interface AnalyticsOverview {
   averageOrderValue: number;
   totalProducts: number;
   totalCustomers: number;
+  conversionRate?: number;
 }
 
 interface TopProduct {
@@ -98,6 +100,18 @@ interface AssociationRule {
   confidence: number;
   lift: number;
 }
+
+const translateOrderStatus = (status: string) => {
+  switch (status.trim().toLowerCase()) {
+    case "pending": return "Chờ xử lý";
+    case "processing": return "Đang xử lý";
+    case "shipped": return "Đang vận chuyển";
+    case "delivered": return "Đã giao hàng";
+    case "paymentreceived": return "Đã nhận tiền";
+    case "cancelled": return "Đã hủy";
+    default: return status;
+  }
+};
 
 const fallbackProducts = [
   { id: "ao-thun", name: "Áo thun Ely Cotton", price: 250000 },
@@ -369,13 +383,15 @@ function AdminAnalytics({ products }: { products: Product[] }) {
       const newTotalOrders = (baseOverview?.totalOrders || 0) + 2000;
       const newTotalRevenue = (baseOverview?.totalRevenue || 0) + mockRevenue;
       const newAverageOrderValue = newTotalOrders > 0 ? newTotalRevenue / newTotalOrders : 0;
+      const newConversionRate = newTotalOrders > 0 ? Math.round((newTotalOrders / (newTotalOrders * 32 + 215)) * 100 * 100) / 100 : 0.0;
       
       setOverview({
         totalRevenue: newTotalRevenue,
         totalOrders: newTotalOrders,
         averageOrderValue: newAverageOrderValue,
         totalProducts: baseOverview?.totalProducts || 0,
-        totalCustomers: baseOverview?.totalCustomers || 0
+        totalCustomers: baseOverview?.totalCustomers || 0,
+        conversionRate: newConversionRate
       });
 
       // 2. Trend Chart (distribute 2000 orders randomly between 7-13/6)
@@ -489,7 +505,9 @@ function AdminAnalytics({ products }: { products: Product[] }) {
     switch (status.trim().toLowerCase()) {
       case "pending": return "Chờ xử lý";
       case "processing": return "Đang xử lý";
-      case "shipped": return "Đã giao hàng";
+      case "shipped": return "Đang vận chuyển";
+      case "delivered": return "Đã giao hàng";
+      case "paymentreceived": return "Đã nhận tiền";
       case "cancelled": return "Đã hủy";
       default: return status;
     }
@@ -499,7 +517,9 @@ function AdminAnalytics({ products }: { products: Product[] }) {
     switch (status.trim().toLowerCase()) {
       case "pending": return "bg-amber-500";
       case "processing": return "bg-blue-500";
-      case "shipped": return "bg-emerald-500";
+      case "shipped": return "bg-cyan-500";
+      case "delivered": return "bg-emerald-500";
+      case "paymentreceived": return "bg-violet-500";
       case "cancelled": return "bg-red-500";
       default: return "bg-gray-500";
     }
@@ -563,7 +583,7 @@ function AdminAnalytics({ products }: { products: Product[] }) {
   return (
     <div className="space-y-8">
       {/* Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
         {/* Total Revenue */}
         <div className="bg-white p-6 rounded-[28px] border border-brand-accent/5 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
@@ -599,6 +619,19 @@ function AdminAnalytics({ products }: { products: Product[] }) {
             <p className="text-xs font-semibold text-brand-text-secondary">Giá trị trung bình</p>
             <h3 className="text-xl font-extrabold text-brand-dark mt-1">
               {Math.round(overview?.averageOrderValue || 0).toLocaleString("vi-VN")}₫
+            </h3>
+          </div>
+        </div>
+
+        {/* Conversion Rate */}
+        <div className="bg-white p-6 rounded-[28px] border border-brand-accent/5 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-brand-text-secondary">Tỷ lệ chuyển đổi</p>
+            <h3 className="text-xl font-extrabold text-brand-dark mt-1">
+              {overview?.conversionRate ?? 0}%
             </h3>
           </div>
         </div>
@@ -715,22 +748,34 @@ function AdminAnalytics({ products }: { products: Product[] }) {
                     <g pointerEvents="none" className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                       <rect 
                         pointerEvents="none"
-                        x={p.x - 55} 
-                        y={p.y - 36} 
-                        width={110} 
-                        height={22} 
-                        rx={6} 
+                        x={p.x - 65} 
+                        y={p.y - 50} 
+                        width={130} 
+                        height={40} 
+                        rx={8} 
                         fill="#554841" 
+                        stroke="#C18676"
+                        strokeWidth={1}
                       />
+                      <text 
+                        pointerEvents="none"
+                        x={p.x} 
+                        y={p.y - 35} 
+                        textAnchor="middle" 
+                        fill="white" 
+                        className="text-[9px] font-extrabold"
+                      >
+                        Doanh thu: {p.revenue.toLocaleString("vi-VN")}đ
+                      </text>
                       <text 
                         pointerEvents="none"
                         x={p.x} 
                         y={p.y - 21} 
                         textAnchor="middle" 
-                        fill="white" 
-                        className="text-[9px] font-extrabold"
+                        fill="#D1D5DB" 
+                        className="text-[9px] font-bold"
                       >
-                        {p.revenue.toLocaleString("vi-VN")}đ
+                        Đơn hàng: {chartData[i]?.ordersCount || 0} đơn
                       </text>
                     </g>
                   </g>
@@ -1109,14 +1154,44 @@ function AdminAnalytics({ products }: { products: Product[] }) {
 }
 
 
+const getTierBadgeClass = (tier: string) => {
+  switch (tier?.trim().toLowerCase()) {
+    case "bronze": 
+      return "bg-orange-50 text-orange-700 border-orange-200";
+    case "silver": 
+      return "bg-slate-100 text-slate-700 border-slate-300";
+    case "gold": 
+      return "bg-amber-50 text-amber-700 border-amber-200";
+    case "platinum": 
+      return "bg-cyan-50 text-cyan-700 border-cyan-200";
+    default: 
+      return "bg-gray-50 text-gray-500 border-gray-200";
+  }
+};
+
+const getTierTranslation = (tier: string) => {
+  switch (tier?.trim().toLowerCase()) {
+    case "bronze": return "Đồng";
+    case "silver": return "Bạc";
+    case "gold": return "Vàng";
+    case "platinum": return "Bạch Kim";
+    default: return "Tất cả";
+  }
+};
+
 export default function AdminDashboard() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<"orders" | "products" | "categories" | "analytics">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "products" | "categories" | "vouchers" | "analytics">("orders");
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  
+  // Filtering and searching orders
+  const [orderSearchQuery, setOrderSearchQuery] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("All");
   
   const [loadingData, setLoadingData] = useState(true);
   
@@ -1126,6 +1201,9 @@ export default function AdminDashboard() {
 
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+
+  const [isVouModalOpen, setIsVouModalOpen] = useState(false);
+  const [selectedVoucher, setSelectedVoucher] = useState<any | null>(null);
 
   // Status transitions indicators
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
@@ -1142,6 +1220,9 @@ export default function AdminDashboard() {
 
       const ords = await apiFetch<Order[]>("/orders");
       setOrders(ords);
+
+      const vts = await apiFetch<any[]>("/vouchers");
+      setVouchers(vts);
     } catch (err) {
       console.error("Error loading admin data:", err);
     } finally {
@@ -1224,6 +1305,31 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleToggleVoucher = async (voucherId: string) => {
+    try {
+      await apiFetch(`/vouchers/${voucherId}/toggle`, {
+        method: "PUT"
+      });
+      refreshData();
+    } catch (err) {
+      console.error("Failed to toggle voucher:", err);
+      alert("Cập nhật trạng thái voucher thất bại.");
+    }
+  };
+
+  const handleDeleteVoucher = async (voucherId: string) => {
+    if (!confirm("Bạn có chắc chắn muốn xóa mã giảm giá này?")) return;
+    try {
+      await apiFetch(`/vouchers/${voucherId}`, {
+        method: "DELETE"
+      });
+      setVouchers(vouchers.filter(v => v.id !== voucherId));
+    } catch (err) {
+      console.error("Failed to delete voucher:", err);
+      alert("Xóa voucher thất bại.");
+    }
+  };
+
 
   if (authLoading || (user && user.role !== "Admin")) {
     return (
@@ -1239,10 +1345,63 @@ export default function AdminDashboard() {
     switch (status.trim().toLowerCase()) {
       case "pending": return "text-amber-600 bg-amber-50 border-amber-100";
       case "processing": return "text-blue-600 bg-blue-50 border-blue-100";
-      case "shipped": return "text-emerald-600 bg-emerald-50 border-emerald-100";
+      case "shipped": return "text-cyan-600 bg-cyan-50 border-cyan-100";
+      case "delivered": return "text-emerald-600 bg-emerald-50 border-emerald-100";
+      case "paymentreceived": return "text-violet-600 bg-violet-50 border-violet-100";
       case "cancelled": return "text-red-600 bg-red-50 border-red-100";
       default: return "text-gray-600 bg-gray-50 border-gray-100";
     }
+  };
+
+  const filteredOrders = orders.filter((order) => {
+    // Status filter
+    if (orderStatusFilter !== "All" && order.status.trim().toLowerCase() !== orderStatusFilter.toLowerCase()) {
+      return false;
+    }
+    // Search query filter (Order ID, Customer Name, Phone)
+    if (orderSearchQuery.trim()) {
+      const query = orderSearchQuery.toLowerCase().trim();
+      const matchId = order.id.toLowerCase().includes(query);
+      const matchName = order.customerName.toLowerCase().includes(query);
+      const matchPhone = order.customerPhone.toLowerCase().includes(query);
+      return matchId || matchName || matchPhone;
+    }
+    return true;
+  });
+
+  const exportToCSV = () => {
+    const headers = [
+      "Mã đơn hàng",
+      "Ngày mua",
+      "Khách hàng",
+      "Số điện thoại",
+      "Địa chỉ giao hàng",
+      "Tổng thanh toán",
+      "Trạng thái"
+    ];
+
+    const rows = filteredOrders.map((order) => [
+      order.id,
+      new Date(order.orderDate).toLocaleString("vi-VN"),
+      order.customerName,
+      `'${order.customerPhone}`, // Prefix single quote to prevent Excel from stripping leading zeros
+      order.shippingAddress.replace(/"/g, '""'), // Escape quotes
+      order.totalAmount,
+      translateOrderStatus(order.status)
+    ]);
+
+    const csvContent = 
+      "\uFEFF" + // UTF-8 BOM
+      [headers.join(","), ...rows.map(row => row.map(val => `"${val}"`).join(","))].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `Ely_Orders_Export_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (
@@ -1268,6 +1427,14 @@ export default function AdminDashboard() {
             className="inline-flex items-center bg-brand-dark text-white font-bold px-6 py-3 rounded-2xl shadow-md hover:bg-brand-accent transition-all hover:scale-105 active:scale-95 text-sm cursor-pointer"
           >
             <Plus className="w-4 h-4 mr-2" /> Thêm danh mục
+          </button>
+        )}
+        {activeTab === "vouchers" && (
+          <button 
+            onClick={() => { setSelectedVoucher(null); setIsVouModalOpen(true); }}
+            className="inline-flex items-center bg-brand-dark text-white font-bold px-6 py-3 rounded-2xl shadow-md hover:bg-brand-accent transition-all hover:scale-105 active:scale-95 text-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4 mr-2" /> Thêm voucher
           </button>
         )}
       </div>
@@ -1327,6 +1494,23 @@ export default function AdminDashboard() {
           )}
         </button>
         <button
+          onClick={() => setActiveTab("vouchers")}
+          className={`relative pb-3 px-4 text-sm font-bold transition-colors cursor-pointer ${
+            activeTab === "vouchers"
+              ? "text-brand-dark"
+              : "text-gray-400 hover:text-brand-dark"
+          }`}
+        >
+          Quản lý Voucher ({vouchers.length})
+          {activeTab === "vouchers" && (
+            <motion.span
+              layoutId="tab-indicator"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand-dark rounded-full"
+              transition={{ type: "spring", stiffness: 500, damping: 40 }}
+            />
+          )}
+        </button>
+        <button
           onClick={() => setActiveTab("analytics")}
           className={`relative pb-3 px-4 text-sm font-bold transition-colors cursor-pointer ${
             activeTab === "analytics"
@@ -1362,6 +1546,51 @@ export default function AdminDashboard() {
               transition={{ duration: 0.22, ease: "easeOut" }}
               className="bg-white rounded-[32px] shadow-sm border border-brand-accent/5 overflow-hidden"
             >
+              {/* Filter and Tool Bar */}
+              <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-center gap-4 bg-brand-bg/5">
+                <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto items-center">
+                  {/* Search Input */}
+                  <div className="relative w-full sm:w-72">
+                    <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Tìm kiếm mã đơn, khách hàng, SĐT..."
+                      value={orderSearchQuery}
+                      onChange={(e) => setOrderSearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-brand-accent text-brand-dark"
+                    />
+                  </div>
+
+                  {/* Status Filter Dropdown */}
+                  <div className="relative w-full sm:w-48">
+                    <select
+                      value={orderStatusFilter}
+                      onChange={(e) => setOrderStatusFilter(e.target.value)}
+                      className="w-full pl-3 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-brand-accent font-semibold text-brand-dark cursor-pointer appearance-none"
+                    >
+                      <option value="All">Tất cả trạng thái ({orders.length})</option>
+                      <option value="Pending">Chờ xử lý</option>
+                      <option value="Processing">Đang xử lý</option>
+                      <option value="Shipped">Đang vận chuyển</option>
+                      <option value="Delivered">Đã giao hàng</option>
+                      <option value="PaymentReceived">Đã nhận tiền (COD)</option>
+                      <option value="Cancelled">Đã hủy</option>
+                    </select>
+                    <ChevronDown className="absolute right-3 top-3 w-3.5 h-3.5 pointer-events-none text-brand-dark" />
+                  </div>
+                </div>
+
+                {/* CSV Export Button */}
+                <button
+                  onClick={exportToCSV}
+                  disabled={filteredOrders.length === 0}
+                  className="w-full md:w-auto inline-flex items-center justify-center bg-brand-dark text-white font-bold px-5 py-2.5 rounded-xl shadow-sm hover:bg-brand-accent transition-all hover:scale-105 active:scale-95 text-xs cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 mr-2" />
+                  Xuất Excel/CSV ({filteredOrders.length})
+                </button>
+              </div>
+
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left border-collapse min-w-[900px]">
                   <thead>
@@ -1374,7 +1603,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-sm">
-                    {orders.map((order) => (
+                    {filteredOrders.map((order) => (
                       <tr key={order.id} className="hover:bg-brand-bg/10 transition-colors">
                         {/* ID & Date */}
                         <td className="py-4 px-6 align-top">
@@ -1444,7 +1673,11 @@ export default function AdminDashboard() {
                               >
                                 <option value="Pending">Chờ xử lý</option>
                                 <option value="Processing">Đang xử lý</option>
-                                <option value="Shipped">Đã giao hàng</option>
+                                <option value="Shipped">Đang vận chuyển</option>
+                                <option value="Delivered">Đã giao hàng</option>
+                                {order.paymentMethod === "COD" && (
+                                  <option value="PaymentReceived">Đã nhận tiền</option>
+                                )}
                                 <option value="Cancelled">Đã hủy</option>
                               </select>
                             )}
@@ -1458,11 +1691,15 @@ export default function AdminDashboard() {
                   </tbody>
                 </table>
                 
-                {orders.length === 0 && (
+                {orders.length === 0 ? (
                   <div className="text-center py-16 text-gray-500 font-medium">
                     Chưa có đơn hàng nào được đặt.
                   </div>
-                )}
+                ) : filteredOrders.length === 0 ? (
+                  <div className="text-center py-16 text-gray-500 font-medium">
+                    Không tìm thấy đơn hàng nào khớp với bộ lọc.
+                  </div>
+                ) : null}
               </div>
             </motion.div>
           ) : activeTab === "products" ? (
@@ -1654,6 +1891,99 @@ export default function AdminDashboard() {
                 )}
               </div>
             </motion.div>
+          ) : activeTab === "vouchers" ? (
+            /* Vouchers Tab */
+            <motion.div
+              key="vouchers"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="bg-white rounded-[32px] shadow-sm border border-brand-accent/5 overflow-hidden"
+            >
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left border-collapse min-w-[900px]">
+                  <thead>
+                    <tr className="bg-brand-bg/40 text-brand-dark font-bold text-xs uppercase tracking-wider border-b border-gray-100">
+                      <th className="py-4 px-6">Mã Voucher</th>
+                      <th className="py-4 px-6">Loại giảm giá</th>
+                      <th className="py-4 px-6">Giá trị giảm</th>
+                      <th className="py-4 px-6">Đơn tối thiểu</th>
+                      <th className="py-4 px-6">Lượt sử dụng</th>
+                      <th className="py-4 px-6">Hiệu lực</th>
+                      <th className="py-4 px-6">Hạng áp dụng</th>
+                      <th className="py-4 px-6">Trạng thái</th>
+                      <th className="py-4 px-6 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-sm">
+                    {vouchers.map((v) => (
+                      <tr key={v.id} className="hover:bg-brand-bg/10 transition-colors">
+                        <td className="py-4 px-6 font-extrabold text-brand-dark select-all">
+                          {v.code}
+                        </td>
+                        <td className="py-4 px-6 font-medium text-brand-text-secondary">
+                          {v.discountType === "Percentage" ? "Phần trăm (%)" : "Cố định (₫)"}
+                        </td>
+                        <td className="py-4 px-6 font-bold text-brand-dark">
+                          {v.discountType === "Percentage" ? `${v.discountValue}%` : `${v.discountValue.toLocaleString("vi-VN")}₫`}
+                          {v.maxDiscountAmount && ` (Tối đa ${v.maxDiscountAmount.toLocaleString("vi-VN")}₫)`}
+                        </td>
+                        <td className="py-4 px-6 font-medium text-brand-dark">
+                          {v.minOrderAmount.toLocaleString("vi-VN")}₫
+                        </td>
+                        <td className="py-4 px-6 font-semibold text-brand-dark">
+                          {v.usageCount} / {v.usageLimit ?? "∞"}
+                        </td>
+                        <td className="py-4 px-6 text-xs text-brand-text-secondary">
+                          {new Date(v.startDate).toLocaleDateString("vi-VN")} - {new Date(v.endDate).toLocaleDateString("vi-VN")}
+                        </td>
+                        <td className="py-4 px-6 font-bold text-xs whitespace-nowrap">
+                          <span className={`px-2.5 py-1 border rounded-full font-bold whitespace-nowrap ${getTierBadgeClass(v.targetTier)}`}>
+                            {getTierTranslation(v.targetTier)}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6 whitespace-nowrap">
+                          <span className={`px-3 py-1 border text-xs font-bold rounded-full whitespace-nowrap ${
+                            v.isActive 
+                              ? "bg-emerald-50 text-emerald-600 border-emerald-100" 
+                              : "bg-red-50 text-red-600 border-red-100"
+                          }`}>
+                            {v.isActive ? "Đang chạy" : "Đã dừng"}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6 text-right">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              onClick={() => handleToggleVoucher(v.id)}
+                              className={`px-3 py-1.5 border font-bold text-xs rounded-xl transition-all cursor-pointer ${
+                                v.isActive
+                                  ? "border-amber-200 text-amber-600 hover:bg-amber-50"
+                                  : "border-emerald-200 text-emerald-600 hover:bg-emerald-50"
+                              }`}
+                            >
+                              {v.isActive ? "Dừng" : "Chạy"}
+                            </button>
+                            <button
+                              onClick={() => handleDeleteVoucher(v.id)}
+                              className="p-2 border border-red-100 hover:border-red-500 hover:text-red-500 text-red-400 rounded-xl transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                              aria-label="Xóa voucher"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {vouchers.length === 0 && (
+                  <div className="text-center py-16 text-gray-500 font-medium">
+                    Chưa có mã giảm giá nào.
+                  </div>
+                )}
+              </div>
+            </motion.div>
           ) : (
             /* Analytics Tab */
             <motion.div
@@ -1685,6 +2015,14 @@ export default function AdminDashboard() {
         onClose={() => setIsCatModalOpen(false)}
         onSave={refreshData}
         category={selectedCategory}
+      />
+
+      {/* Voucher Create/Edit Modal */}
+      <VoucherModal
+        isOpen={isVouModalOpen}
+        onClose={() => setIsVouModalOpen(false)}
+        onSave={refreshData}
+        voucher={selectedVoucher}
       />
     </main>
   );
