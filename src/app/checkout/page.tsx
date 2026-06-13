@@ -18,6 +18,7 @@ export default function CheckoutPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [selectedAddressType, setSelectedAddressType] = useState<"primary" | "secondary" | "custom">("custom");
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -27,9 +28,29 @@ export default function CheckoutPage() {
     if (user) {
       Promise.resolve().then(() => {
         setCustomerName(user.username);
+        if (user.primaryPhone && user.primaryAddress) {
+          setCustomerPhone(user.primaryPhone);
+          setShippingAddress(user.primaryAddress);
+          setSelectedAddressType("primary");
+        } else {
+          setSelectedAddressType("custom");
+        }
       });
     }
   }, [user]);
+
+  const handleAddressTypeChange = (type: "primary" | "secondary" | "custom") => {
+    setSelectedAddressType(type);
+    if (!user) return;
+
+    if (type === "primary") {
+      setCustomerPhone(user.primaryPhone || "");
+      setShippingAddress(user.primaryAddress || "");
+    } else if (type === "secondary") {
+      setCustomerPhone(user.secondaryPhone || "");
+      setShippingAddress(user.secondaryAddress || "");
+    }
+  };
 
   const shippingCost = cartTotal >= 500000 ? 0 : 30000;
   const finalTotal = cartTotal + shippingCost;
@@ -116,6 +137,60 @@ export default function CheckoutPage() {
                   <Truck className="w-5 h-5 mr-2 text-brand-accent" /> Địa chỉ giao hàng
                 </h3>
 
+                {/* Saved Address Selector */}
+                {user && (user.primaryAddress || user.secondaryAddress) && (
+                  <div className="bg-brand-bg/50 p-4 rounded-[20px] border border-brand-accent/5 space-y-3">
+                    <span className="block text-xs font-bold text-brand-dark">Chọn địa chỉ đã lưu:</span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {user.primaryAddress && (
+                        <label className={`flex items-start p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                          selectedAddressType === "primary"
+                            ? "border-brand-dark bg-white"
+                            : "border-gray-100 bg-white/50 hover:bg-white"
+                        }`}>
+                          <input
+                            type="radio"
+                            name="addressSelection"
+                            checked={selectedAddressType === "primary"}
+                            onChange={() => handleAddressTypeChange("primary")}
+                            className="h-4 w-4 text-brand-dark focus:ring-brand-dark border-gray-300 mt-0.5 cursor-pointer"
+                          />
+                          <div className="ml-2.5 text-[11px] leading-tight">
+                            <span className="font-bold text-brand-dark block">Địa chỉ chính</span>
+                            <span className="text-brand-text-secondary mt-1 block">{user.primaryPhone}</span>
+                            <span className="text-brand-dark truncate block max-w-[200px] mt-0.5" title={user.primaryAddress}>
+                              {user.primaryAddress}
+                            </span>
+                          </div>
+                        </label>
+                      )}
+
+                      {user.secondaryAddress && (
+                        <label className={`flex items-start p-3 rounded-xl border-2 cursor-pointer transition-all ${
+                          selectedAddressType === "secondary"
+                            ? "border-brand-dark bg-white"
+                            : "border-gray-100 bg-white/50 hover:bg-white"
+                        }`}>
+                          <input
+                            type="radio"
+                            name="addressSelection"
+                            checked={selectedAddressType === "secondary"}
+                            onChange={() => handleAddressTypeChange("secondary")}
+                            className="h-4 w-4 text-brand-dark focus:ring-brand-dark border-gray-300 mt-0.5 cursor-pointer"
+                          />
+                          <div className="ml-2.5 text-[11px] leading-tight">
+                            <span className="font-bold text-brand-dark block">Địa chỉ phụ</span>
+                            <span className="text-brand-text-secondary mt-1 block">{user.secondaryPhone}</span>
+                            <span className="text-brand-dark truncate block max-w-[200px] mt-0.5" title={user.secondaryAddress}>
+                              {user.secondaryAddress}
+                            </span>
+                          </div>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="name" className="block text-sm font-semibold text-brand-dark mb-1">
                     Họ tên người nhận
@@ -140,7 +215,10 @@ export default function CheckoutPage() {
                     id="phone"
                     required
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      setSelectedAddressType("custom");
+                    }}
                     placeholder="0987654321"
                     className="appearance-none block w-full px-4 py-3 border border-gray-200 rounded-2xl text-brand-dark placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all text-sm"
                   />
@@ -155,7 +233,10 @@ export default function CheckoutPage() {
                     required
                     rows={3}
                     value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
+                    onChange={(e) => {
+                      setShippingAddress(e.target.value);
+                      setSelectedAddressType("custom");
+                    }}
                     placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố"
                     className="appearance-none block w-full px-4 py-3 border border-gray-200 rounded-2xl text-brand-dark placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all text-sm resize-none"
                   />

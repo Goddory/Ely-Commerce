@@ -1,7 +1,5 @@
-"use client";
-
-import React, { useState, useEffect } from "react";
-import { X, Loader2 } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { X, Loader2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface ProductImage {
@@ -48,6 +46,95 @@ export default function ProductModal({ isOpen, onClose, onSave, product, categor
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Upload states
+  const [uploadingPrimary, setUploadingPrimary] = useState(false);
+  const [uploadingSecondary, setUploadingSecondary] = useState<Record<number, boolean>>({});
+  const [activeSecondaryIndex, setActiveSecondaryIndex] = useState<number | null>(null);
+
+  const primaryFileInputRef = useRef<HTMLInputElement>(null);
+  const secondaryFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Upload action helper
+  const handleUploadImage = async (file: File, type: "primary" | "secondary", index?: number) => {
+    if (!file) return;
+
+    // Validate size <= 5MB
+    const maxFileSize = 5 * 1024 * 1024;
+    if (file.size > maxFileSize) {
+      setError("Kích thước ảnh sản phẩm không được vượt quá 5MB.");
+      return;
+    }
+
+    // Validate format
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      setError("Định dạng file không hợp lệ. Chỉ chấp nhận JPG, JPEG, PNG, WEBP.");
+      return;
+    }
+
+    setError("");
+    if (type === "primary") {
+      setUploadingPrimary(true);
+    } else if (index !== undefined) {
+      setUploadingSecondary(prev => ({ ...prev, [index]: true }));
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const token = localStorage.getItem("ely_token");
+      const res = await fetch("http://localhost:5066/api/products/upload", {
+        method: "POST",
+        body: formData,
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.message || "Tải ảnh sản phẩm thất bại.");
+      }
+
+      const data = await res.json();
+      if (type === "primary") {
+        setImageUrl(data.imageUrl);
+      } else if (index !== undefined) {
+        const updated = [...imageUrls];
+        updated[index] = data.imageUrl;
+        setImageUrls(updated);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Có lỗi xảy ra khi tải ảnh lên.");
+    } finally {
+      if (type === "primary") {
+        setUploadingPrimary(false);
+      } else if (index !== undefined) {
+        setUploadingSecondary(prev => ({ ...prev, [index]: false }));
+      }
+    }
+  };
+
+  const handlePrimaryFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      handleUploadImage(e.target.files[0], "primary");
+    }
+  };
+
+  const handleSecondaryFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0] && activeSecondaryIndex !== null) {
+      handleUploadImage(e.target.files[0], "secondary", activeSecondaryIndex);
+    }
+  };
+
+  const triggerSecondaryUpload = (index: number) => {
+    setActiveSecondaryIndex(index);
+    setTimeout(() => {
+      secondaryFileInputRef.current?.click();
+    }, 50);
+  };
 
   useEffect(() => {
     const initData = () => {
@@ -258,23 +345,46 @@ export default function ProductModal({ isOpen, onClose, onSave, product, categor
 
           <div>
             <label className="block text-sm font-semibold text-brand-dark mb-1">
-              Đường dẫn hình ảnh (URL) <span className="text-brand-accent">*</span>
+              Đường dẫn hình ảnh (URL) hoặc tải file ảnh <span className="text-brand-accent">*</span>
             </label>
-            <input
-              type="url"
-              required
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-2xl text-brand-dark text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
-              placeholder="https://..."
-            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                required
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                className="flex-1 px-4 py-2.5 border border-gray-200 rounded-2xl text-brand-dark text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
+                placeholder="https://... hoặc đường dẫn cục bộ"
+              />
+              <button
+                type="button"
+                onClick={() => primaryFileInputRef.current?.click()}
+                disabled={uploadingPrimary}
+                className="px-4 py-2.5 bg-brand-accent-light text-brand-accent hover:bg-brand-accent hover:text-white rounded-2xl text-xs font-bold transition-all border border-brand-accent/20 flex items-center justify-center gap-1 cursor-pointer min-w-[120px]"
+              >
+                {uploadingPrimary ? (
+                  <Loader2 className="animate-spin w-4 h-4" />
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" /> Tải ảnh
+                  </>
+                )}
+              </button>
+              <input
+                type="file"
+                ref={primaryFileInputRef}
+                onChange={handlePrimaryFileChange}
+                accept="image/png, image/jpeg, image/jpg, image/webp"
+                className="hidden"
+              />
+            </div>
           </div>
 
           {/* Secondary Images List */}
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <label className="block text-sm font-semibold text-brand-dark">
-                Hình ảnh phụ (URLs)
+                Hình ảnh phụ (URLs hoặc tải file)
               </label>
               <button
                 type="button"
@@ -288,7 +398,7 @@ export default function ProductModal({ isOpen, onClose, onSave, product, categor
             {imageUrls.map((url, index) => (
               <div key={index} className="flex gap-2 items-center">
                 <input
-                  type="url"
+                  type="text"
                   value={url}
                   onChange={(e) => {
                     const updated = [...imageUrls];
@@ -296,8 +406,20 @@ export default function ProductModal({ isOpen, onClose, onSave, product, categor
                     setImageUrls(updated);
                   }}
                   className="flex-1 px-4 py-2 border border-gray-200 rounded-2xl text-brand-dark text-sm focus:outline-none focus:ring-2 focus:ring-brand-accent"
-                  placeholder="https://..."
+                  placeholder="https://... hoặc đường dẫn cục bộ"
                 />
+                <button
+                  type="button"
+                  onClick={() => triggerSecondaryUpload(index)}
+                  disabled={uploadingSecondary[index]}
+                  className="px-3 py-2 bg-brand-accent-light text-brand-accent hover:bg-brand-accent hover:text-white rounded-2xl text-xs font-bold transition-all border border-brand-accent/20 flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  {uploadingSecondary[index] ? (
+                    <Loader2 className="animate-spin w-3.5 h-3.5" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -310,6 +432,14 @@ export default function ProductModal({ isOpen, onClose, onSave, product, categor
                 </button>
               </div>
             ))}
+            
+            <input
+              type="file"
+              ref={secondaryFileInputRef}
+              onChange={handleSecondaryFileChange}
+              accept="image/png, image/jpeg, image/jpg, image/webp"
+              className="hidden"
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -13,6 +13,7 @@ export default function LoginPage() {
   
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -25,7 +26,7 @@ export default function LoginPage() {
     }
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email, password, rememberMe);
       router.push("/profile");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Đăng nhập thất bại. Vui lòng kiểm tra lại email/mật khẩu.";
@@ -103,15 +104,17 @@ export default function LoginPage() {
                 id="remember-me"
                 name="remember-me"
                 type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
                 className="h-4 w-4 text-brand-dark focus:ring-brand-dark border-gray-300 rounded cursor-pointer"
               />
               <label htmlFor="remember-me" className="ml-2 block text-gray-600 cursor-pointer">
                 Ghi nhớ đăng nhập
               </label>
             </div>
-            <a href="#" className="font-bold text-brand-accent hover:underline">
+            <Link href="/forgot-password" className="font-bold text-brand-accent hover:underline">
               Quên mật khẩu?
-            </a>
+            </Link>
           </div>
 
           <button

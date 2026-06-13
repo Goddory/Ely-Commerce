@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
-import { Search, ShoppingBag, User, Heart, X } from "lucide-react";
+import { Search, ShoppingBag, User, Heart, X, ShieldAlert, CheckCircle2 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useWishlist } from "@/context/WishlistContext";
 import CartDrawer from "./CartDrawer";
+import { BACKEND_URL } from "@/utils/api";
 
 export default function Navbar() {
   const router = useRouter();
@@ -111,20 +112,48 @@ export default function Navbar() {
                   <button 
                     onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                     onBlur={() => setTimeout(() => setIsUserMenuOpen(false), 200)}
-                    className="flex items-center space-x-1.5 text-brand-dark hover:text-brand-accent transition-colors cursor-pointer focus:outline-none"
+                    className="flex items-center space-x-2 text-brand-dark hover:text-brand-accent transition-colors cursor-pointer focus:outline-none relative"
                     aria-label="User profile menu"
                   >
-                    <User className="w-5 h-5" />
+                    <div className="relative w-7 h-7 rounded-full flex items-center justify-center bg-brand-accent-light border border-brand-accent/20 overflow-hidden">
+                      {user.avatarUrl ? (
+                        <img 
+                          src={user.avatarUrl.startsWith("http") ? user.avatarUrl : `${BACKEND_URL}${user.avatarUrl}`}
+                          alt={user.username}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-4 h-4 text-brand-dark" />
+                      )}
+                    </div>
                     <span className="hidden md:inline text-sm font-semibold max-w-[100px] truncate">{user.username}</span>
+                    {!user.isEmailVerified && (
+                      <span className="absolute -top-0.5 -right-0.5 block h-2 w-2 rounded-full bg-rose-500 ring-2 ring-brand-bg" />
+                    )}
                   </button>
                   {isUserMenuOpen && (
-                    <div className="absolute right-0 mt-3 w-48 bg-white/95 backdrop-blur-md border border-brand-accent/10 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="absolute right-0 mt-3 w-56 bg-white/95 backdrop-blur-md border border-brand-accent/10 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                      {/* User Summary Header */}
+                      <div className="px-4 py-2 border-b border-gray-100 text-xs">
+                        <p className="font-bold text-brand-dark truncate">{user.username}</p>
+                        <p className="text-brand-text-secondary truncate mt-0.5 mb-1.5">{user.email}</p>
+                        {user.isEmailVerified ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã xác thực
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">
+                            <ShieldAlert className="w-3.5 h-3.5" /> Chưa xác thực
+                          </span>
+                        )}
+                      </div>
+                      
                       <button 
                         onClick={() => {
                           router.push("/profile");
                           setIsUserMenuOpen(false);
                         }}
-                        className="w-full text-left block px-4 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-accent/5 hover:text-brand-accent transition-colors"
+                        className="w-full text-left block px-4 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-accent/5 hover:text-brand-accent transition-colors mt-1"
                       >
                         Trang cá nhân
                       </button>

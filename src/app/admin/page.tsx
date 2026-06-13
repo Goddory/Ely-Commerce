@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Loader2, Plus, Trash2, Edit, ChevronDown, TrendingUp, ShoppingBag, Users, Award } from "lucide-react";
+import { Loader2, Plus, Trash2, Edit, ChevronDown, TrendingUp, ShoppingBag, Users, Award, Cpu, Sparkles, BarChart2 } from "lucide-react";
 import { apiFetch } from "@/utils/api";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
@@ -86,12 +86,375 @@ interface StatusItem {
   percentage: number;
 }
 
-function AdminAnalytics() {
+interface FrequentItemset {
+  items: string[];
+  support: number;
+}
+
+interface AssociationRule {
+  antecedent: string[];
+  consequent: string[];
+  support: number;
+  confidence: number;
+  lift: number;
+}
+
+const fallbackProducts = [
+  { id: "ao-thun", name: "Áo thun Ely Cotton", price: 250000 },
+  { id: "quan-short", name: "Quần short Linen", price: 320000 },
+  { id: "mu-bucket", name: "Mũ bucket Ely", price: 150000 },
+  { id: "ao-khoac", name: "Áo khoác dạ cao cấp", price: 750000 },
+  { id: "khan-choang", name: "Khăn choàng cổ len", price: 280000 },
+  { id: "mu-len", name: "Mũ len ấm be", price: 180000 },
+  { id: "nen-thom", name: "Nến thơm Ely Lavender", price: 350000 },
+  { id: "tinh-dau", name: "Tinh dầu khuếch tán sả chanh", price: 420000 },
+  { id: "tra-thao-moc", name: "Trà thảo mộc hoa cúc", price: 120000 },
+  { id: "vay-lua", name: "Váy lụa Satin Midi", price: 580000 },
+  { id: "tui-xach", name: "Túi xách da Ely Classic", price: 850000 },
+  { id: "kinh-ram", name: "Kính râm chống UV", price: 220000 }
+];
+
+function generateMockTransactions(pool: { id: string; name: string; price: number }[]) {
+  const transactions: string[][] = [];
+  let mockRevenue = 0;
+  
+  const group1 = pool.slice(0, 3);
+  const group2 = pool.slice(3, 6);
+  const group3 = pool.slice(6, 9);
+  const group4 = pool.slice(9, 12);
+
+  for (let i = 0; i < 2000; i++) {
+    const transaction: string[] = [];
+    const rand = Math.random();
+    
+    if (rand < 0.40) {
+      // Persona 1: Casual
+      if (Math.random() < 0.8) transaction.push(group1[0].name);
+      if (Math.random() < 0.7) transaction.push(group1[1].name);
+      if (Math.random() < 0.5) transaction.push(group1[2].name);
+    } else if (rand < 0.65) {
+      // Persona 2: Winter
+      if (Math.random() < 0.85) transaction.push(group2[0].name);
+      if (Math.random() < 0.75) transaction.push(group2[1].name);
+      if (Math.random() < 0.6) transaction.push(group2[2].name);
+    } else if (rand < 0.85) {
+      // Persona 3: Wellness
+      if (Math.random() < 0.8) transaction.push(group3[0].name);
+      if (Math.random() < 0.7) transaction.push(group3[1].name);
+      if (Math.random() < 0.5) transaction.push(group3[2].name);
+    } else {
+      // Persona 4: Luxury
+      if (Math.random() < 0.9) transaction.push(group4[0].name);
+      if (Math.random() < 0.8) transaction.push(group4[1].name);
+      if (Math.random() < 0.5) transaction.push(group4[2].name);
+    }
+    
+    if (transaction.length === 0) {
+      const randomItem = pool[Math.floor(Math.random() * pool.length)];
+      transaction.push(randomItem.name);
+    }
+
+    transactions.push(transaction);
+
+    for (const itemName of transaction) {
+      const item = pool.find(p => p.name === itemName);
+      if (item) {
+        mockRevenue += item.price;
+      }
+    }
+  }
+
+  return { transactions, mockRevenue };
+}
+
+function getSubsets(arr: string[]): string[][] {
+  const result: string[][] = [[]];
+  for (const item of arr) {
+    const len = result.length;
+    for (let i = 0; i < len; i++) {
+      result.push([...result[i], item]);
+    }
+  }
+  return result;
+}
+
+function runAprioriAlg(transactions: string[][], minSupport: number, minConfidence: number) {
+  const totalTransactions = transactions.length;
+
+  const getSupport = (itemset: string[]) => {
+    let count = 0;
+    for (const t of transactions) {
+      if (itemset.every(item => t.includes(item))) {
+        count++;
+      }
+    }
+    return count / totalTransactions;
+  };
+
+  const itemCounts: Record<string, number> = {};
+  for (const t of transactions) {
+    for (const item of t) {
+      itemCounts[item] = (itemCounts[item] || 0) + 1;
+    }
+  }
+
+  const frequentItemsets: FrequentItemset[] = [];
+  const L1: string[][] = [];
+  
+  for (const [item, count] of Object.entries(itemCounts)) {
+    const support = count / totalTransactions;
+    if (support >= minSupport) {
+      frequentItemsets.push({ items: [item], support });
+      L1.push([item]);
+    }
+  }
+
+  let Lk = L1;
+  let k = 2;
+
+  while (Lk.length > 0) {
+    const candidates: string[][] = [];
+    for (let i = 0; i < Lk.length; i++) {
+      for (let j = i + 1; j < Lk.length; j++) {
+        const setA = Lk[i];
+        const setB = Lk[j];
+        
+        let canJoin = true;
+        for (let m = 0; m < k - 2; m++) {
+          if (setA[m] !== setB[m]) {
+            canJoin = false;
+            break;
+          }
+        }
+        
+        if (canJoin) {
+          const candidate = Array.from(new Set([...setA, ...setB])).sort();
+          if (candidate.length === k) {
+            let keep = true;
+            for (let m = 0; m < candidate.length; m++) {
+              const subset = candidate.filter((_, idx) => idx !== m);
+              const isFrequentSubset = Lk.some(s => s.length === subset.length && s.every((val, idx) => val === subset[idx]));
+              if (!isFrequentSubset) {
+                keep = false;
+                break;
+              }
+            }
+            if (keep && !candidates.some(c => c.length === candidate.length && c.every((val, idx) => val === candidate[idx]))) {
+              candidates.push(candidate);
+            }
+          }
+        }
+      }
+    }
+
+    const nextL: string[][] = [];
+    for (const candidate of candidates) {
+      const support = getSupport(candidate);
+      if (support >= minSupport) {
+        frequentItemsets.push({ items: candidate, support });
+        nextL.push(candidate);
+      }
+    }
+
+    Lk = nextL;
+    k++;
+    if (k > 5) break;
+  }
+
+  const rules: AssociationRule[] = [];
+
+  for (const itemsetObj of frequentItemsets) {
+    const itemset = itemsetObj.items;
+    if (itemset.length < 2) continue;
+
+    const supportY = itemsetObj.support;
+    const subsets = getSubsets(itemset);
+    
+    for (const antecedent of subsets) {
+      if (antecedent.length === 0 || antecedent.length === itemset.length) continue;
+
+      const consequent = itemset.filter(item => !antecedent.includes(item));
+      const supportX = getSupport(antecedent);
+      const confidence = supportY / supportX;
+
+      if (confidence >= minConfidence) {
+        const supportConsequent = getSupport(consequent);
+        const lift = confidence / (supportConsequent || 0.0001);
+
+        rules.push({
+          antecedent,
+          consequent,
+          support: supportY,
+          confidence,
+          lift
+        });
+      }
+    }
+  }
+
+  return { frequentItemsets, rules };
+}
+
+function AdminAnalytics({ products }: { products: Product[] }) {
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
   const [chartData, setChartData] = useState<ChartItem[]>([]);
   const [statusData, setStatusData] = useState<StatusItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Original analytics data from backend to allow resetting before re-mocking
+  const [originalAnalytics, setOriginalAnalytics] = useState<{
+    overview: AnalyticsOverview | null;
+    topProducts: TopProduct[];
+    chartData: ChartItem[];
+    statusData: StatusItem[];
+  } | null>(null);
+
+  // Apriori states
+  const [minSupport, setMinSupport] = useState(5);
+  const [minConfidence, setMinConfidence] = useState(40);
+  const [aprioriLoading, setAprioriLoading] = useState(false);
+  const [aprioriResults, setAprioriResults] = useState<{
+    frequentItemsets: FrequentItemset[];
+    rules: AssociationRule[];
+    totalRevenue: number;
+    execTime: number;
+  } | null>(null);
+  
+  const [aprioriActiveTab, setAprioriActiveTab] = useState<"itemsets" | "rules">("rules");
+  const [rulesSortKey, setRulesSortKey] = useState<"support" | "confidence" | "lift">("lift");
+  const [rulesSearchQuery, setRulesSearchQuery] = useState("");
+
+  const handleRunApriori = () => {
+    setAprioriLoading(true);
+    setTimeout(() => {
+      const startTime = performance.now();
+      
+      let productPool = fallbackProducts;
+      if (products && products.length >= 12) {
+        productPool = products.slice(0, 12).map(p => ({
+          id: p.id,
+          name: p.name,
+          price: p.price
+        }));
+      } else if (products && products.length > 0) {
+        const realPool = products.map(p => ({ id: p.id, name: p.name, price: p.price }));
+        const needed = 12 - realPool.length;
+        productPool = [...realPool, ...fallbackProducts.slice(0, needed)];
+      }
+
+      const { transactions, mockRevenue } = generateMockTransactions(productPool);
+      
+      const supportThreshold = minSupport / 100;
+      const confidenceThreshold = minConfidence / 100;
+      
+      const { frequentItemsets, rules } = runAprioriAlg(transactions, supportThreshold, confidenceThreshold);
+      const endTime = performance.now();
+
+      // Store algorithm rules results
+      setAprioriResults({
+        frequentItemsets,
+        rules,
+        totalRevenue: mockRevenue,
+        execTime: Math.round(endTime - startTime)
+      });
+
+      // Integrate mock revenue into real analytics (using original fetched analytics as baseline)
+      const baseOverview = originalAnalytics?.overview || overview;
+      const baseTopProducts = originalAnalytics?.topProducts || topProducts;
+      const baseChartData = originalAnalytics?.chartData || chartData;
+      const baseStatusData = originalAnalytics?.statusData || statusData;
+
+      // 1. Total overview stats
+      const newTotalOrders = (baseOverview?.totalOrders || 0) + 2000;
+      const newTotalRevenue = (baseOverview?.totalRevenue || 0) + mockRevenue;
+      const newAverageOrderValue = newTotalOrders > 0 ? newTotalRevenue / newTotalOrders : 0;
+      
+      setOverview({
+        totalRevenue: newTotalRevenue,
+        totalOrders: newTotalOrders,
+        averageOrderValue: newAverageOrderValue,
+        totalProducts: baseOverview?.totalProducts || 0,
+        totalCustomers: baseOverview?.totalCustomers || 0
+      });
+
+      // 2. Trend Chart (distribute 2000 orders randomly between 7-13/6)
+      const newChartData = baseChartData.map(item => ({ ...item }));
+      const dailySimulatedRevenue = new Array(newChartData.length).fill(0);
+      const dailySimulatedOrdersCount = new Array(newChartData.length).fill(0);
+      
+      for (const transaction of transactions) {
+        const rDay = Math.floor(Math.random() * newChartData.length);
+        dailySimulatedOrdersCount[rDay] += 1;
+        for (const itemName of transaction) {
+          const item = productPool.find(p => p.name === itemName);
+          if (item) {
+            dailySimulatedRevenue[rDay] += item.price;
+          }
+        }
+      }
+
+      for (let day = 0; day < newChartData.length; day++) {
+        newChartData[day].revenue += dailySimulatedRevenue[day];
+        newChartData[day].ordersCount += dailySimulatedOrdersCount[day];
+      }
+      setChartData(newChartData);
+
+      // 3. Top Products sold count
+      const mockProductSales: Record<string, { quantity: number; revenue: number }> = {};
+      for (const transaction of transactions) {
+        for (const itemName of transaction) {
+          const item = productPool.find(p => p.name === itemName);
+          if (item) {
+            if (!mockProductSales[item.id]) {
+              mockProductSales[item.id] = { quantity: 0, revenue: 0 };
+            }
+            mockProductSales[item.id].quantity += 1;
+            mockProductSales[item.id].revenue += item.price;
+          }
+        }
+      }
+
+      const updatedTopProducts = baseTopProducts.map(p => ({ ...p }));
+      for (const [prodId, mockSale] of Object.entries(mockProductSales)) {
+        const existing = updatedTopProducts.find(p => p.productId === prodId);
+        if (existing) {
+          existing.quantitySold += mockSale.quantity;
+          existing.revenue += mockSale.revenue;
+        } else {
+          const poolItem = productPool.find(p => p.id === prodId);
+          const realProd = products.find(p => p.id === prodId);
+          updatedTopProducts.push({
+            productId: prodId,
+            name: poolItem?.name || realProd?.name || "Sản phẩm",
+            imageUrl: realProd?.imageUrl || "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=800&q=80",
+            quantitySold: mockSale.quantity,
+            revenue: mockSale.revenue
+          });
+        }
+      }
+      updatedTopProducts.sort((a, b) => b.quantitySold - a.quantitySold);
+      setTopProducts(updatedTopProducts.slice(0, 5));
+
+      // 4. Logistics orders status (add to Shipped)
+      const newStatusData = baseStatusData.map(item => ({ ...item }));
+      let shippedItem = newStatusData.find(item => item.status.trim().toLowerCase() === "shipped");
+      if (shippedItem) {
+        shippedItem.count += 2000;
+      } else {
+        shippedItem = { status: "Shipped", count: 2000, percentage: 0 };
+        newStatusData.push(shippedItem);
+      }
+      
+      const newTotalStatusOrders = newStatusData.reduce((sum, item) => sum + item.count, 0);
+      newStatusData.forEach(item => {
+        item.percentage = newTotalStatusOrders > 0 ? Math.round((item.count / newTotalStatusOrders) * 100 * 10) / 10 : 0;
+      });
+      setStatusData(newStatusData);
+
+      setAprioriLoading(false);
+    }, 200);
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -105,6 +468,14 @@ function AdminAnalytics() {
         setChartData(cd);
         const sd = await apiFetch<StatusItem[]>("/analytics/order-status");
         setStatusData(sd);
+
+        // Store original values
+        setOriginalAnalytics({
+          overview: ov,
+          topProducts: tp,
+          chartData: cd,
+          statusData: sd
+        });
       } catch (err) {
         console.error("Error fetching analytics:", err);
       } finally {
@@ -166,6 +537,28 @@ function AdminAnalytics() {
   const areaD = points.length > 0 
     ? `${pathD} L ${points[points.length - 1].x} ${paddingTop + graphHeight} L ${points[0].x} ${paddingTop + graphHeight} Z`
     : "";
+
+  const filteredRules = aprioriResults?.rules
+    .filter(r => {
+      if (!rulesSearchQuery) return true;
+      const query = rulesSearchQuery.toLowerCase();
+      const antecedentMatch = r.antecedent.some(item => item.toLowerCase().includes(query));
+      const consequentMatch = r.consequent.some(item => item.toLowerCase().includes(query));
+      return antecedentMatch || consequentMatch;
+    })
+    .sort((a, b) => {
+      if (rulesSortKey === "lift") return b.lift - a.lift;
+      if (rulesSortKey === "confidence") return b.confidence - a.confidence;
+      return b.support - a.support;
+    }) || [];
+
+  const filteredItemsets = aprioriResults?.frequentItemsets
+    .filter(itemset => {
+      if (!rulesSearchQuery) return true;
+      const query = rulesSearchQuery.toLowerCase();
+      return itemset.items.some(item => item.toLowerCase().includes(query));
+    })
+    .sort((a, b) => b.support - a.support) || [];
 
   return (
     <div className="space-y-8">
@@ -316,21 +709,23 @@ function AdminAnalytics() {
                       cx={p.x} 
                       cy={p.y} 
                       r={5} 
-                      className="fill-[#C18676] stroke-white stroke-2 cursor-pointer transition-transform hover:scale-125" 
+                      className="fill-[#C18676] stroke-white stroke-2 cursor-pointer transition-transform group-hover:scale-125" 
                     />
                     {/* Tooltip Overlay */}
-                    <g className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <g pointerEvents="none" className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                       <rect 
+                        pointerEvents="none"
                         x={p.x - 55} 
-                        y={p.y - 32} 
+                        y={p.y - 36} 
                         width={110} 
                         height={22} 
                         rx={6} 
                         fill="#554841" 
                       />
                       <text 
+                        pointerEvents="none"
                         x={p.x} 
-                        y={p.y - 17} 
+                        y={p.y - 21} 
                         textAnchor="middle" 
                         fill="white" 
                         className="text-[9px] font-extrabold"
@@ -440,6 +835,274 @@ function AdminAnalytics() {
             })
           )}
         </div>
+      </div>
+
+      {/* Apriori Association Rule Mining Block */}
+      <div className="bg-white p-6 md:p-8 rounded-[32px] border border-brand-accent/5 shadow-sm space-y-8">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="p-2 bg-brand-bg rounded-xl text-brand-accent">
+                <Cpu className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-extrabold text-brand-dark">Phân tích gợi ý mua kèm (Apriori Algorithm)</h3>
+            </div>
+            <p className="text-xs text-brand-text-secondary mt-1">
+              Mô phỏng 2,000 đơn hàng từ giỏ sản phẩm để tìm quy luật mua sắm kết hợp (Association Rules).
+            </p>
+          </div>
+          <button
+            onClick={handleRunApriori}
+            disabled={aprioriLoading}
+            className="w-full sm:w-auto inline-flex items-center justify-center bg-brand-dark text-white font-bold px-6 py-3 rounded-2xl shadow-md hover:bg-brand-accent transition-all hover:scale-105 active:scale-95 text-sm cursor-pointer disabled:opacity-50"
+          >
+            {aprioriLoading ? (
+              <>
+                <Loader2 className="animate-spin w-4 h-4 mr-2" />
+                Đang tính toán...
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4 mr-2 text-amber-300" />
+                Chạy phân tích liên kết
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Sliders Control Panel */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-brand-bg/20 p-6 rounded-2xl border border-brand-accent/5">
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs font-bold text-brand-dark">
+              <span>Độ hỗ trợ tối thiểu (Min Support):</span>
+              <span className="text-brand-accent bg-brand-accent/10 px-2.5 py-0.5 rounded-full">{minSupport}%</span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="20"
+              value={minSupport}
+              onChange={(e) => setMinSupport(parseInt(e.target.value))}
+              className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#C18676]"
+            />
+            <p className="text-[10px] text-brand-text-secondary">
+              Tỷ lệ tối thiểu một bộ sản phẩm xuất hiện trong tổng số 2,000 đơn hàng.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs font-bold text-brand-dark">
+              <span>Độ tin cậy tối thiểu (Min Confidence):</span>
+              <span className="text-brand-accent bg-brand-accent/10 px-2.5 py-0.5 rounded-full">{minConfidence}%</span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              value={minConfidence}
+              onChange={(e) => setMinConfidence(parseInt(e.target.value))}
+              className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#C18676]"
+            />
+            <p className="text-[10px] text-brand-text-secondary">
+              Xác suất mua sản phẩm B khi khách hàng đã chọn mua sản phẩm A.
+            </p>
+          </div>
+        </div>
+
+        {/* Apriori Results Block */}
+        {aprioriResults ? (
+          <div className="space-y-6">
+            {/* Simulation Statistics Metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-brand-bg/10 p-4 rounded-2xl border border-brand-accent/5">
+                <span className="text-[10px] font-bold text-brand-text-secondary block">Thời gian xử lý</span>
+                <span className="text-lg font-black text-brand-dark mt-1 block">{aprioriResults.execTime} ms</span>
+              </div>
+              <div className="bg-brand-bg/10 p-4 rounded-2xl border border-brand-accent/5">
+                <span className="text-[10px] font-bold text-brand-text-secondary block">Số tập phổ biến</span>
+                <span className="text-lg font-black text-brand-dark mt-1 block">{aprioriResults.frequentItemsets.length} tập</span>
+              </div>
+              <div className="bg-brand-bg/10 p-4 rounded-2xl border border-brand-accent/5">
+                <span className="text-[10px] font-bold text-brand-text-secondary block">Số luật sinh ra</span>
+                <span className="text-lg font-black text-brand-dark mt-1 block">{aprioriResults.rules.length} luật</span>
+              </div>
+              <div className="bg-brand-bg/10 p-4 rounded-2xl border border-brand-accent/5">
+                <span className="text-[10px] font-bold text-brand-text-secondary block">Doanh thu mô phỏng</span>
+                <span className="text-lg font-black text-emerald-600 mt-1 block">
+                  {aprioriResults.totalRevenue.toLocaleString("vi-VN")}₫
+                </span>
+              </div>
+            </div>
+
+            {/* Results Filter & Tab Controls */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-100 pb-4">
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => setAprioriActiveTab("rules")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    aprioriActiveTab === "rules"
+                      ? "bg-brand-dark text-white shadow-sm"
+                      : "bg-gray-50 text-brand-text-secondary hover:bg-gray-100"
+                  }`}
+                >
+                  Luật liên kết ({filteredRules.length})
+                </button>
+                <button
+                  onClick={() => setAprioriActiveTab("itemsets")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    aprioriActiveTab === "itemsets"
+                      ? "bg-brand-dark text-white shadow-sm"
+                      : "bg-gray-50 text-brand-text-secondary hover:bg-gray-100"
+                  }`}
+                >
+                  Tập phổ biến ({filteredItemsets.length})
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <input
+                  type="text"
+                  placeholder="Tìm sản phẩm..."
+                  value={rulesSearchQuery}
+                  onChange={(e) => setRulesSearchQuery(e.target.value)}
+                  className="px-4 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-brand-accent w-full sm:w-48 bg-white"
+                />
+                
+                {aprioriActiveTab === "rules" && (
+                  <select
+                    value={rulesSortKey}
+                    onChange={(e) => setRulesSortKey(e.target.value as "support" | "confidence" | "lift")}
+                    className="px-3 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-brand-accent bg-white font-semibold text-brand-dark cursor-pointer"
+                  >
+                    <option value="lift">Sắp xếp theo Lift (Độ mạnh)</option>
+                    <option value="confidence">Sắp xếp theo Confidence (Độ tin cậy)</option>
+                    <option value="support">Sắp xếp theo Support (Độ hỗ trợ)</option>
+                  </select>
+                )}
+              </div>
+            </div>
+
+            {/* List Results */}
+            <div className="max-h-[400px] overflow-y-auto w-full border border-gray-100 rounded-2xl">
+              {aprioriActiveTab === "rules" ? (
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-brand-bg/40 text-brand-dark font-bold text-xs uppercase tracking-wider border-b border-gray-100 sticky top-0 bg-white z-10">
+                      <th className="py-3 px-4">Luật liên kết (Vế trái ⇒ Vế phải)</th>
+                      <th className="py-3 px-4 text-center">Support</th>
+                      <th className="py-3 px-4 text-center">Confidence</th>
+                      <th className="py-3 px-4 text-right">Lift</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50 text-xs font-semibold">
+                    {filteredRules.map((rule, idx) => (
+                      <tr key={idx} className="hover:bg-brand-bg/10 transition-colors">
+                        <td className="py-3 px-4 flex flex-wrap items-center gap-1.5 align-middle">
+                          <span className="bg-white border border-brand-accent/20 text-brand-dark px-2.5 py-1 rounded-lg">
+                            {rule.antecedent.join(" + ")}
+                          </span>
+                          <span className="text-[#C18676] font-black text-sm">⇒</span>
+                          <span className="bg-brand-accent/15 text-brand-dark px-2.5 py-1 rounded-lg">
+                            {rule.consequent.join(" + ")}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center text-brand-dark">
+                          {(rule.support * 100).toFixed(1)}%
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-brand-dark">{(rule.confidence * 100).toFixed(1)}%</span>
+                            <div className="w-16 h-1 bg-gray-100 rounded-full overflow-hidden">
+                              <div 
+                                className="h-full bg-brand-accent rounded-full" 
+                                style={{ width: `${rule.confidence * 100}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <span className={`px-2.5 py-1 rounded-lg font-black ${
+                            rule.lift > 1.5
+                              ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                              : "bg-amber-50 text-amber-600 border border-amber-100"
+                          }`}>
+                            {rule.lift.toFixed(2)}x
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredRules.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="text-center py-8 text-gray-500 font-medium">
+                          Không tìm thấy luật liên kết nào khớp.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-brand-bg/40 text-brand-dark font-bold text-xs uppercase tracking-wider border-b border-gray-100 sticky top-0 bg-white z-10">
+                      <th className="py-3 px-4">Tập sản phẩm phổ biến</th>
+                      <th className="py-3 px-4 text-center">Tần suất xuất hiện (Count)</th>
+                      <th className="py-3 px-4 text-right">Support</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50 text-xs font-semibold">
+                    {filteredItemsets.map((itemset, idx) => (
+                      <tr key={idx} className="hover:bg-brand-bg/10 transition-colors">
+                        <td className="py-3 px-4 flex flex-wrap items-center gap-1.5 align-middle">
+                          {itemset.items.map((item, itemIdx) => (
+                            <span key={itemIdx} className="bg-white border border-gray-200 text-brand-dark px-2.5 py-1 rounded-lg">
+                              {item}
+                            </span>
+                          ))}
+                        </td>
+                        <td className="py-3 px-4 text-center text-brand-dark">
+                          {Math.round(itemset.support * 2000)} lần
+                        </td>
+                        <td className="py-3 px-4 text-right text-[#C18676] font-black">
+                          {(itemset.support * 100).toFixed(1)}%
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredItemsets.length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="text-center py-8 text-gray-500 font-medium">
+                          Không tìm thấy tập sản phẩm phổ biến nào khớp.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Analysis Note / Suggestion */}
+            <div className="bg-[#554841]/5 p-5 rounded-2xl border border-[#554841]/10 text-xs text-brand-dark space-y-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#554841]">
+                <BarChart2 className="w-4 h-4 text-brand-accent animate-pulse" />
+                Gợi ý chiến lược kinh doanh từ phân tích Apriori:
+              </div>
+              <ul className="list-disc pl-5 space-y-1.5 text-brand-text-secondary font-medium">
+                <li>
+                  <strong>Gói Combo Sản Phẩm (Product Bundling):</strong> Các cặp sản phẩm có <strong>Lift &gt; 1.5</strong> thể hiện xu hướng mua kèm rất mạnh. Nên đóng gói chung các sản phẩm này thành gói Combo và giảm giá nhẹ (ví dụ: 5-10%) để tăng doanh thu.
+                </li>
+                <li>
+                  <strong>Bố trí kệ hàng & Giao diện (Layout Optimization):</strong> Đặt các sản phẩm trong vế trái và vế phải cạnh nhau trên các khu vực trưng bày hoặc ở mục &quot;Sản phẩm thường được mua cùng nhau&quot; trên trang chi tiết sản phẩm.
+                </li>
+                <li>
+                  <strong>Chiến dịch Email Marketing:</strong> Khi khách hàng mua sản phẩm ở vế trái (Antecedent) nhưng chưa mua sản phẩm ở vế phải (Consequent), hãy tự động gửi voucher khuyến mãi cho sản phẩm vế phải sau 1-2 ngày.
+                </li>
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <div className="text-center py-16 text-gray-500 font-medium border border-dashed border-gray-200 rounded-2xl">
+            Nhấn nút <strong className="text-brand-dark">&quot;Chạy phân tích liên kết&quot;</strong> ở trên để bắt đầu mô phỏng và tính toán các luật kết hợp sản phẩm.
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1001,7 +1664,7 @@ export default function AdminDashboard() {
               transition={{ duration: 0.22, ease: "easeOut" }}
               className="w-full"
             >
-              <AdminAnalytics />
+              <AdminAnalytics products={products} />
             </motion.div>
           )}
         </AnimatePresence>
